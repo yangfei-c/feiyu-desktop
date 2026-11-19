@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>飞羽 · 桌面 AI 助手</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/markdown-it.js" defer></script>
+  <script src="/markdown-view.js" defer></script>
+  <script src="/renderer.js" defer></script>
+</head>
+<body>
+  <main id="shell">
+    <section id="panel" aria-label="飞羽回答与设置" hidden>
+      <header class="panel-head">
+        <h1 id="panel-title">回答</h1>
+        <div class="panel-actions">
+          <button type="button" id="collapse" class="quiet">收起</button>
+        </div>
+      </header>
+
+      <div id="thread" role="log" aria-label="对话"></div>
+      <p id="notice" class="notice" role="status" hidden></p>
+
+      <form id="preferences" tabindex="-1" hidden>
+        <div id="preferences-scroll">
+          <div id="preferences-content">
+            <section class="settings-section" aria-labelledby="connection-title">
+              <h2 id="connection-title">模型与连接</h2>
+              <div class="settings-card">
+                <label class="settings-row model-row">
+                  <span>当前模型</span>
+                  <select id="model" aria-describedby="model-hint">
+                    <option value="deepseek-flash">DeepSeek Flash</option>
+                    <option value="deepseek-v4-pro">DeepSeek Pro</option>
+                    <option value="custom">自定义模型</option>
+                  </select>
+                </label>
+                <p id="model-hint" class="model-hint" hidden>发送图片时自动使用 Flash。</p>
+                <fieldset id="deepseek-fields" class="api-fields">
+                  <div class="settings-row">
+                    <label for="deepseek-key">DeepSeek API Key</label>
+                    <div id="deepseek-key-summary" class="key-summary" hidden>
+                      <span class="key-state">已保存</span>
+                      <button type="button" id="deepseek-key-edit" class="text-action" aria-controls="deepseek-key-editor" aria-expanded="false">修改</button>
+                    </div>
+                  </div>
+                  <div id="deepseek-key-editor" class="key-editor">
+                    <input id="deepseek-key" type="password" maxlength="4096" autocomplete="off" spellcheck="false">
+                    <label id="deepseek-clear-row" class="key-clear" hidden><input id="deepseek-clear-key" type="checkbox">清除已保存的密钥</label>
+                  </div>
+                </fieldset>
+                <fieldset id="custom-fields" class="api-fields" hidden disabled>
+                  <label class="connection-field">接口地址<input id="base-url" type="text" inputmode="url" maxlength="400" placeholder="https://example.com/v1" required></label>
+                  <label class="connection-field">模型名称<input id="custom-model" type="text" spellcheck="false" maxlength="160" required></label>
+                  <div class="settings-row">
+                    <label for="custom-key">API Key</label>
+                    <div id="custom-key-summary" class="key-summary" hidden>
+                      <span class="key-state">已保存</span>
+                      <button type="button" id="custom-key-edit" class="text-action" aria-controls="custom-key-editor" aria-expanded="false">修改</button>
+                    </div>
+                  </div>
+                  <div id="custom-key-editor" class="key-editor">
+                    <input id="custom-key" type="password" maxlength="4096" autocomplete="off" spellcheck="false">
+                    <label id="custom-clear-row" class="key-clear" hidden><input id="custom-clear-key" type="checkbox">清除已保存的密钥</label>
+                  </div>
+                </fieldset>
+              </div>
+            </section>
+
+            <section class="settings-section" aria-labelledby="desktop-title">
+              <h2 id="desktop-title">桌面</h2>
+              <div class="settings-card">
+                <div class="settings-row">
+                  <div class="setting-description"><span id="color-label">悬浮条颜色</span><span id="color-name" class="setting-detail">瓷白</span></div>
+                  <fieldset id="theme-palette" class="theme-palette" aria-labelledby="color-label">
+                    <label title="瓷白"><input type="radio" name="bar-theme" value="white" aria-label="瓷白" checked><span data-swatch="white"></span></label>
+                    <label title="雾蓝"><input type="radio" name="bar-theme" value="blue" aria-label="雾蓝"><span data-swatch="blue"></span></label>
+                    <label title="薄荷绿"><input type="radio" name="bar-theme" value="mint" aria-label="薄荷绿"><span data-swatch="mint"></span></label>
+                    <label title="浅紫"><input type="radio" name="bar-theme" value="lavender" aria-label="浅紫"><span data-swatch="lavender"></span></label>
+                    <label title="炭黑"><input type="radio" name="bar-theme" value="charcoal" aria-label="炭黑"><span data-swatch="charcoal"></span></label>
+                  </fieldset>
+                </div>
+                <label class="settings-row">
+                  <span class="setting-description">
+                    <span>登录 Windows 后自动启动</span>
+                    <span id="startup-hint" class="setting-detail" hidden>仅便携版可用</span>
+                  </span>
+                  <span class="setting-switch"><input id="open-at-login" type="checkbox" role="switch"><span></span></span>
+                </label>
+              </div>
+            </section>
+          </div>
+        </div>
+        <div id="preferences-footer">
+          <button type="button" id="settings-back" class="quiet">取消</button>
+          <button type="submit" class="accent">保存</button>
+        </div>
+      </form>
+
+      <form id="capture-picker" hidden>
+        <label>选择要看的窗口<select id="windows" required></select></label>
+        <div class="field-actions">
+          <button type="submit" class="accent" id="capture-confirm">截取</button>
+          <button type="button" id="capture-back" class="quiet">取消</button>
+        </div>
+      </form>
+    </section>
+
+    <div id="attachment" hidden>
+      <img id="thumb" alt="待发送的图片预览">
+      <span id="attachment-name"></span>
+      <button type="button" id="remove-image" class="quiet">移除</button>
+    </div>
+
+    <form id="composer" aria-label="提问">
+      <button type="button" id="brand" aria-label="飞羽，拖动移动悬浮条" title="拖动移动悬浮条">飞羽</button>
+      <button type="button" id="clear-chat" class="quiet" aria-label="清空对话、草稿与待发送图片" title="清空对话、草稿与待发送图片" disabled>清空</button>
+      <button type="button" id="reopen" class="quiet" aria-label="查看回答" hidden>回答</button>
+      <input id="question" aria-label="想问什么？支持粘贴图片" placeholder="想问什么？" maxlength="10000" autocomplete="off">
+      <button type="button" id="snipaste" class="quiet capture" title="用 Snipaste 框选截图（F1），复制后粘贴">截图</button>
+      <button type="button" id="capture" class="quiet capture" title="截取刚才使用的整个窗口，作为图片附件">截窗口</button>
+      <button type="submit" id="send" class="send accent" aria-label="发送">↑</button>
+      <button type="button" id="stop" class="send quiet" aria-label="停止回答" hidden>■</button>
+    </form>
+  </main>
+</body>
+</html>

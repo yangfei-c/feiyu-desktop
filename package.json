@@ -1,0 +1,52 @@
+{
+  "name": "feiyu-desktop",
+  "version": "0.1.5",
+  "description": "飞羽 · 桌面 AI 助手",
+  "author": "YangFei",
+  "productName": "Feiyu Desktop",
+  "private": true,
+  "main": "src/main/main.js",
+  "scripts": {
+    "prestart": "node scripts/build-native.js",
+    "start": "electron .",
+    "prebuild": "node scripts/build-native.js",
+    "build": "electron-builder --win",
+    "postbuild": "node scripts/copy-release.js"
+  },
+  "devDependencies": {
+    "electron": "45.4.1",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.feiyu.desktop",
+    "directories": {
+      "output": ".cache/build"
+    },
+    "files": [
+      "src/**",
+      "!src/native/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": ".cache/native/foreground.exe",
+        "to": "foreground.exe"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "src/assets/icon.png",
+      "artifactName": "Feiyu-Desktop-${version}-portable.${ext}"
+    }
+  },
+  "dependencies": {
+    "markdown-it": "15.0.3"
+  }
+}
