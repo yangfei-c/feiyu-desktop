@@ -32,7 +32,14 @@ function createSettings() {
   try {
     const stored = JSON.parse(fs.readFileSync(filename, 'utf8'));
     if (BAR_THEMES.has(stored.theme)) data.theme = stored.theme;
-    if (Number.isFinite(stored.anchor?.x) && Number.isFinite(stored.anchor?.y)) data.anchor = stored.anchor;
+    if (Number.isFinite(stored.anchor?.x) && Number.isFinite(stored.anchor?.y)) {
+      const { x, y, edge, displayId } = stored.anchor;
+      data.anchor = { x: Math.round(x), y: Math.round(y) };
+      if (edge === 'left' || edge === 'right') {
+        data.anchor.edge = edge;
+        if (Number.isInteger(displayId)) data.anchor.displayId = displayId;
+      }
+    }
     if (stored.modelChoice === 'custom' || PRESETS.has(stored.modelChoice)) {
       data.modelChoice = stored.modelChoice;
       if (typeof stored.deepSeekEncryptedKey === 'string') data.deepSeekEncryptedKey = stored.deepSeekEncryptedKey;

@@ -11,6 +11,7 @@
   <script src="/renderer.js" defer></script>
 </head>
 <body>
+  <button type="button" id="edge-handle" aria-label="展开飞羽" title="点击展开（Alt+Q），拖动调整位置" hidden></button>
   <main id="shell">
     <section id="panel" aria-label="飞羽回答与设置" hidden>
       <header class="panel-head">
@@ -114,13 +115,19 @@
       <button type="button" id="remove-image" class="quiet">移除</button>
     </div>
 
+    <div id="screenshot-menu" hidden>
+      <div class="screenshot-options" role="group" aria-label="截图方式">
+        <button type="button" id="snipaste" class="quiet" title="用 Snipaste 框选，复制后粘贴">框选区域<span class="shortcut-label">F1</span></button>
+        <button type="button" id="capture" class="quiet" title="截取刚才使用的整个窗口，作为图片附件">截取当前窗口</button>
+      </div>
+    </div>
+
     <form id="composer" aria-label="提问">
-      <button type="button" id="brand" aria-label="飞羽，拖动移动悬浮条" title="拖动移动悬浮条">飞羽</button>
-      <button type="button" id="clear-chat" class="quiet" aria-label="清空对话、草稿与待发送图片" title="清空对话、草稿与待发送图片" disabled>清空</button>
+      <button type="button" id="brand" title="拖动移动悬浮条，贴边可收纳">飞羽</button>
       <button type="button" id="reopen" class="quiet" aria-label="查看回答" hidden>回答</button>
       <input id="question" aria-label="想问什么？支持粘贴图片" placeholder="想问什么？" maxlength="10000" autocomplete="off">
-      <button type="button" id="snipaste" class="quiet capture" title="用 Snipaste 框选截图（F1），复制后粘贴">截图</button>
-      <button type="button" id="capture" class="quiet capture" title="截取刚才使用的整个窗口，作为图片附件">截窗口</button>
+      <button type="button" id="screenshot-toggle" class="quiet" aria-controls="screenshot-menu" aria-expanded="false">截图<span class="dropdown-chevron" aria-hidden="true"></span></button>
+      <button type="button" id="clear-chat" class="quiet" aria-label="清空对话、草稿与待发送图片" title="清空对话、草稿与待发送图片" disabled>清空</button>
       <button type="submit" id="send" class="send accent" aria-label="发送">↑</button>
       <button type="button" id="stop" class="send quiet" aria-label="停止回答" hidden>■</button>
     </form>

@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('feiyu', {
   window: {
     layout: value => ipcRenderer.send('window:layout', value),
     drag: action => ipcRenderer.send('window:drag', action),
+    toggle: () => ipcRenderer.send('window:toggle-question'),
     onPlacement: callback => listen('window:placement', callback),
     onFocus: callback => listen('window:focus-question', callback),
     onSettings: callback => listen('window:settings', callback),

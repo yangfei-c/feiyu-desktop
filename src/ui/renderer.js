@@ -5,8 +5,13 @@
 const api = window.feiyu;
 const byId = id => document.getElementById(id);
 const shell = byId('shell');
+const edgeHandle = byId('edge-handle');
 const question = byId('question');
 const clearChat = byId('clear-chat');
+const screenshotToggle = byId('screenshot-toggle');
+const screenshotMenu = byId('screenshot-menu');
+const regionCapture = byId('snipaste');
+const windowCapture = byId('capture');
 const panel = byId('panel');
 const thread = byId('thread');
 const preferences = byId('preferences');
@@ -23,6 +28,8 @@ let attachment = null;
 let currentReply = null;
 let pending = false;
 let capturing = false;
+let snipping = false;
+let screenshotMenuOpen = false;
 let clearing = false;
 let draftGeneration = 0;
 let hasHistory = false;
@@ -30,6 +37,7 @@ let notice = '';
 let renderTimer;
 let currentOutput = '';
 let savedTheme = 'white';
+let dockEdge = '';
 
 function render() {
   if (mode !== 'settings') document.documentElement.dataset.theme = savedTheme;
@@ -38,7 +46,7 @@ function render() {
   thread.hidden = mode !== 'chat';
   preferences.hidden = mode !== 'settings';
   chooser.hidden = mode !== 'capture';
-  byId('panel-title').textContent = { chat: '回答', settings: '设置', capture: '截窗口' }[mode] || '回答';
+  byId('panel-title').textContent = { chat: '回答', settings: '设置', capture: '选择窗口' }[mode] || '回答';
   byId('collapse').hidden = mode === 'settings';
   byId('reopen').hidden = !!mode || !hasHistory;
   byId('notice').hidden = !notice;
@@ -52,7 +60,10 @@ function render() {
   byId('send').hidden = pending && !!currentReply;
   byId('send').disabled = pending || capturing || clearing;
   byId('stop').hidden = !pending || !currentReply;
-  byId('capture').disabled = capturing || pending || clearing;
+  screenshotMenu.hidden = !screenshotMenuOpen;
+  screenshotToggle.setAttribute('aria-expanded', String(screenshotMenuOpen));
+  screenshotToggle.disabled = capturing || snipping || clearing;
+  windowCapture.disabled = capturing || pending || clearing;
   byId('capture-confirm').disabled = capturing || !choices.value;
   updateClearButton();
   syncWindowLayout();
@@ -63,7 +74,8 @@ function updateClearButton() {
 }
 
 function syncWindowLayout() {
-  const next = { panel: mode, attachment: !!attachment };
+  if (shell.hidden) return;
+  const next = { panel: mode, attachment: !!attachment, screenshotMenu: screenshotMenuOpen };
   if (mode === 'settings') {
     next.settingsHeight = Math.ceil(
       preferencesContent.getBoundingClientRect().height +
@@ -83,6 +95,7 @@ function showNotice(message, open = false) {
 
 function collapse() {
   mode = '';
+  screenshotMenuOpen = false;
   notice = '';
   render();
   question.focus();
@@ -108,6 +121,7 @@ async function openSettings() {
     updateKeyField('deepseek', values.hasDeepSeekKey);
     updateKeyField('custom', values.custom.hasKey);
     notice = '';
+    screenshotMenuOpen = false;
     mode = 'settings';
     render();
     preferences.focus({ preventScroll: true });
@@ -297,6 +311,7 @@ function showChoices(windows) {
 
 async function grabWindow(id) {
   if (capturing || pending || clearing) return;
+  screenshotMenuOpen = false;
   capturing = true;
   render();
   try {
@@ -364,6 +379,7 @@ byId('composer').addEventListener('submit', async event => {
   question.value = '';
   attachment = null;
   notice = '';
+  screenshotMenuOpen = false;
   pending = true;
   hasHistory = true;
   mode = 'chat';
@@ -429,16 +445,38 @@ clearChat.addEventListener('click', async () => {
   finally { clearing = false; render(); }
 });
 
-byId('capture').addEventListener('click', () => grabWindow());
-byId('snipaste').addEventListener('click', async event => {
-  const button = event.currentTarget;
-  button.disabled = true;
+function setScreenshotMenu(open, restoreFocus = false) {
+  if (screenshotMenuOpen === open) return;
+  screenshotMenuOpen = open;
+  render();
+  if (open) regionCapture.focus();
+  else if (restoreFocus) screenshotToggle.focus();
+}
+
+screenshotToggle.addEventListener('click', () => setScreenshotMenu(!screenshotMenuOpen));
+screenshotToggle.addEventListener('keydown', event => {
+  if (event.key !== 'ArrowDown') return;
+  event.preventDefault();
+  setScreenshotMenu(true);
+});
+document.addEventListener('click', event => {
+  if (screenshotMenuOpen && !screenshotMenu.contains(event.target) && !screenshotToggle.contains(event.target)) {
+    setScreenshotMenu(false);
+  }
+});
+window.addEventListener('blur', () => setScreenshotMenu(false));
+
+windowCapture.addEventListener('click', () => grabWindow());
+regionCapture.addEventListener('click', async () => {
+  if (snipping || clearing) return;
+  snipping = true;
+  setScreenshotMenu(false);
   try {
     await api.capture.snipaste();
     question.placeholder = '截图后按 Ctrl+V 粘贴';
     setTimeout(() => { question.placeholder = '想问什么？'; }, 12000);
   } catch (error) { showNotice(error.message, true); }
-  finally { button.disabled = false; }
+  finally { snipping = false; render(); }
 });
 chooser.addEventListener('submit', event => { event.preventDefault(); if (choices.value) grabWindow(choices.value); });
 choices.addEventListener('change', render);
@@ -450,23 +488,60 @@ byId('remove-image').addEventListener('click', () => { attachment = null; render
 byId('stop').addEventListener('click', () => api.chat.stop().catch(error => showNotice(error.message, true)));
 
 const grip = byId('brand');
-grip.addEventListener('pointerdown', event => {
-  if (event.button !== 0) return;
-  grip.setPointerCapture(event.pointerId);
-  api.window.drag('start');
-});
-grip.addEventListener('pointermove', event => {
-  if (grip.hasPointerCapture(event.pointerId)) api.window.drag('move');
-});
-grip.addEventListener('lostpointercapture', () => api.window.drag('end'));
-grip.addEventListener('click', () => question.focus());
+function bindDrag(button) {
+  let pointer = null;
+  button.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || pointer !== null) return;
+    pointer = event.pointerId;
+    button.setPointerCapture(pointer);
+    api.window.drag('start');
+  });
+  button.addEventListener('pointermove', event => {
+    if (pointer === event.pointerId) api.window.drag('move');
+  });
+  button.addEventListener('pointerup', event => {
+    if (pointer !== event.pointerId) return;
+    pointer = null;
+    api.window.drag('end');
+  });
+  button.addEventListener('lostpointercapture', event => {
+    if (pointer !== event.pointerId) return;
+    pointer = null;
+    api.window.drag('cancel');
+  });
+  button.addEventListener('click', event => { if (event.detail === 0) api.window.toggle(); });
+}
+bindDrag(grip);
+bindDrag(edgeHandle);
 
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && mode) collapse();
+  if (screenshotMenuOpen && event.key === 'Escape') {
+    event.preventDefault();
+    setScreenshotMenu(false, true);
+    return;
+  }
+  if (screenshotMenuOpen && screenshotMenu.contains(event.target) && ['ArrowUp', 'ArrowDown'].includes(event.key)) {
+    event.preventDefault();
+    (event.target === regionCapture && !windowCapture.disabled ? windowCapture : regionCapture).focus();
+    return;
+  }
+  if (event.key === 'Escape') {
+    if (mode) collapse();
+    else if (dockEdge && !shell.hidden) api.window.toggle();
+  }
   if (event.key === 'Enter' && (event.isComposing || event.keyCode === 229)) event.preventDefault();
 });
-api.window.onPlacement(direction => shell.classList.toggle('down', direction === 'down'));
-api.window.onFocus(() => question.focus());
+api.window.onPlacement(({ placement, edge, retracted }) => {
+  const reopening = shell.hidden && !retracted;
+  dockEdge = edge;
+  shell.classList.toggle('down', placement === 'down');
+  shell.hidden = retracted;
+  edgeHandle.hidden = !retracted;
+  edgeHandle.dataset.side = edge;
+  grip.title = edge ? '点击收纳，拖动可移出屏幕边缘' : '拖动移动悬浮条，贴边可收纳';
+  if (reopening) syncWindowLayout();
+});
+api.window.onFocus(() => { setScreenshotMenu(false); question.focus(); });
 api.window.onSettings(openSettings);
 api.window.onNotice(message => showNotice(message, true));
 api.settings.read().then(values => {

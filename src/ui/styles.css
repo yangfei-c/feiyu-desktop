@@ -26,7 +26,8 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: transparent;
 [hidden] { display: none !important; }
 
 #shell { display: flex; flex-direction: column; height: 100%; }
-#shell.down #composer { order: -2; }
+#shell.down #composer { order: -3; }
+#shell.down #screenshot-menu { order: -2; }
 #shell.down #attachment { order: -1; }
 
 button, input, select { color: inherit; font: inherit; }
@@ -40,6 +41,34 @@ button {
 }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 button:disabled { cursor: default; opacity: .5; }
+#edge-handle {
+  display: block;
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 12px;
+  height: 100%;
+  padding: 0;
+  border-radius: 0;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+#edge-handle:active { cursor: grabbing; }
+#edge-handle[data-side="right"] { inset-inline: auto 0; }
+#edge-handle::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 5px;
+  border-radius: 0 5px 5px 0;
+  background: var(--bar-link);
+  opacity: .8;
+  transition: width 120ms ease, opacity 120ms ease;
+}
+#edge-handle[data-side="right"]::after { inset-inline: auto 0; border-radius: 5px 0 0 5px; }
+#edge-handle:is(:hover, :focus-visible)::after { width: 9px; opacity: 1; }
+#edge-handle:focus-visible { outline: none; }
 .quiet { color: var(--muted); }
 .quiet:hover:not(:disabled) { background: #eef3fc; color: var(--blue); }
 .accent { background: var(--blue); color: #fff; }
@@ -82,9 +111,23 @@ button:disabled { cursor: default; opacity: .5; }
 }
 #question:focus { border-color: var(--bar-focus); }
 #question::placeholder { color: var(--bar-muted); }
-.capture { font-size: 12px; }
+#screenshot-toggle { display: flex; align-items: center; gap: 5px; padding: 5px 6px; font-size: 12px; }
+.dropdown-chevron { width: 5px; height: 5px; border-bottom: 1px solid currentColor; border-right: 1px solid currentColor; transform: translateY(-1px) rotate(45deg); }
+#screenshot-toggle[aria-expanded="true"] { background: var(--bar-hover); color: var(--bar-text); }
 .send { width: 32px; height: 32px; flex: none; font-size: 18px; padding: 0; }
 #stop { font-size: 13px; background: var(--bar-hover); }
+
+#screenshot-menu {
+  height: 86px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 4px min(74px, 16vw) 4px 6px;
+}
+.screenshot-options { width: min(154px, 100%); padding: 4px; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
+.screenshot-options button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 31px; font-size: 12px; text-align: left; }
+.shortcut-label { color: var(--muted); font-size: 11px; }
 
 #attachment {
   height: 48px;

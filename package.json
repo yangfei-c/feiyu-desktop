@@ -1,6 +1,6 @@
 {
   "name": "feiyu-desktop",
-  "version": "0.1.5",
+  "version": "0.1.8",
   "description": "飞羽 · 桌面 AI 助手",
   "author": "YangFei",
   "productName": "Feiyu Desktop",
@@ -43,7 +43,7 @@
         }
       ],
       "icon": "src/assets/icon.png",
-      "artifactName": "Feiyu-Desktop-${version}-portable.${ext}"
+      "artifactName": "飞羽桌面助手-${version}.${ext}"
     }
   },
   "dependencies": {

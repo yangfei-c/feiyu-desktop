@@ -14,7 +14,12 @@ const { APP_ID, createStartup } = require('./startup');
 const APP_URL = 'feiyu://app/';
 const BAR_WIDTH = 390;
 const BAR_HEIGHT = 46;
+const EDGE_SNAP_DISTANCE = 16;
+const EDGE_WIDTH = 12;
+const EDGE_HEIGHT = 64;
+const EDGE_WINDOW_WIDTH = 64;
 const ATTACHMENT_HEIGHT = 48;
+const SCREENSHOT_MENU_HEIGHT = 86;
 const PANEL_HEIGHTS = { chat: 196, capture: 154, settings: 300 };
 const MAX_SETTINGS_HEIGHT = 430;
 const ICON = path.join(__dirname, '../assets/icon.png');
@@ -41,8 +46,9 @@ let capture;
 let controller;
 let anchor;
 let drag;
-let layout = { panel: '', attachment: false, settingsHeight: 0 };
-let placement = 'up';
+let retracted = false;
+let edgeShaped = false;
+let layout = { panel: '', attachment: false, screenshotMenu: false, settingsHeight: 0 };
 let history = [];
 let historyEndpoint = '';
 let raiseTimer;
@@ -77,31 +83,127 @@ function onExternalFocus() {
   raiseTimer = setTimeout(() => keepAbove(true), 120);
 }
 
-function positionWindow() {
+function activeDisplay() {
+  if (!anchor) return screen.getPrimaryDisplay();
+  const display = anchor.edge && screen.getAllDisplays().find(item => item.id === anchor.displayId);
+  return display || screen.getDisplayNearestPoint({
+    x: Math.round(anchor.x + BAR_WIDTH / 2), y: Math.round(anchor.y + BAR_HEIGHT / 2)
+  });
+}
+
+function positionWindow(display = activeDisplay()) {
   if (!window || window.isDestroyed()) return;
-  const area = anchor ? screen.getDisplayNearestPoint({ x: Math.round(anchor.x + BAR_WIDTH / 2), y: Math.round(anchor.y + BAR_HEIGHT / 2) }).workArea
-    : screen.getPrimaryDisplay().workArea;
+  const area = display.workArea;
   const width = Math.min(BAR_WIDTH, area.width);
-  const x = Math.max(area.x, Math.min(area.x + area.width - width, anchor?.x ?? (area.x + area.width - width - 22)));
+  const right = area.x + area.width;
+  const edge = anchor?.edge;
+  const x = edge === 'left' ? area.x : edge === 'right' ? right - width
+    : Math.max(area.x, Math.min(right - width, anchor?.x ?? (right - width - 22)));
   const y = Math.max(area.y, Math.min(area.y + area.height - BAR_HEIGHT, anchor?.y ?? (area.y + area.height - BAR_HEIGHT - 22)));
+  anchor = { x, y, ...(edge ? { edge, displayId: display.id } : {}) };
   const panelHeight = layout.panel === 'settings' ? layout.settingsHeight : (PANEL_HEIGHTS[layout.panel] || 0);
-  const desired = panelHeight + (layout.attachment ? ATTACHMENT_HEIGHT : 0);
+  const desired = panelHeight + (layout.attachment ? ATTACHMENT_HEIGHT : 0) +
+    (layout.screenshotMenu ? SCREENSHOT_MENU_HEIGHT : 0);
   const above = y - area.y;
   const below = area.y + area.height - y - BAR_HEIGHT;
-  placement = above >= desired || above >= below ? 'up' : 'down';
+  const placement = above >= desired || above >= below ? 'up' : 'down';
   const extra = Math.min(desired, placement === 'up' ? above : below);
-  anchor = { x: Math.round(x), y: Math.round(y) };
-  window.setBounds({ x: anchor.x, y: Math.round(placement === 'up' ? y - extra : y), width, height: BAR_HEIGHT + Math.round(extra) });
+  if (retracted) {
+    // Windows enforces a minimum native width. Restrict drawing and clicks to the edge handle.
+    const hostWidth = Math.min(EDGE_WINDOW_WIDTH, area.width);
+    const height = Math.min(EDGE_HEIGHT, area.height);
+    const tabY = Math.max(area.y, Math.min(area.y + area.height - height, y + Math.floor((BAR_HEIGHT - height) / 2)));
+    window.setBounds({ x: edge === 'left' ? area.x : right - hostWidth, y: tabY, width: hostWidth, height });
+    const content = window.getContentBounds();
+    window.setShape([{ x: edge === 'left' ? 0 : Math.max(0, content.width - EDGE_WIDTH), y: 0, width: EDGE_WIDTH, height: content.height }]);
+    edgeShaped = true;
+  } else {
+    if (edgeShaped) {
+      window.setShape([]);
+      edgeShaped = false;
+    }
+    window.setBounds({ x, y: placement === 'up' ? y - extra : y, width, height: BAR_HEIGHT + extra });
+  }
   if (window.isVisible()) keepAbove();
-  emit('window:placement', placement);
+  emit('window:placement', { placement, edge: edge || '', retracted });
 }
 
 function focusQuestion() {
-  if (!window || window.isDestroyed()) return;
+  if (drag || !window || window.isDestroyed()) return;
+  if (retracted) {
+    retracted = false;
+    positionWindow();
+  }
   if (!window.isVisible()) window.show();
   keepAbove();
   window.focus();
   emit('window:focus-question');
+}
+
+function retractToEdge() {
+  if (!anchor?.edge || retracted) return;
+  retracted = true;
+  positionWindow();
+  if (window.isFocused()) window.blur();
+}
+
+function toggleQuestion() {
+  if (drag) return;
+  if (anchor?.edge && !retracted) retractToEdge();
+  else focusQuestion();
+}
+
+function nearbyEdge(leftGap, rightGap) {
+  if (Math.min(leftGap, rightGap) > EDGE_SNAP_DISTANCE) return '';
+  return leftGap <= rightGap ? 'left' : 'right';
+}
+
+function moveDrag(action) {
+  if (action === 'start') {
+    if (!drag) drag = { cursor: screen.getCursorScreenPoint(), origin: { ...anchor }, moved: false };
+    return;
+  }
+  if (!drag) return;
+  if (action === 'cancel') {
+    anchor = drag.origin;
+    drag = null;
+    positionWindow();
+    return;
+  }
+  if (action !== 'move' && action !== 'end') return;
+
+  const cursor = screen.getCursorScreenPoint();
+  const dx = cursor.x - drag.cursor.x;
+  const dy = cursor.y - drag.cursor.y;
+  if (!drag.moved && Math.hypot(dx, dy) < 5) {
+    if (action === 'end') {
+      drag = null;
+      toggleQuestion();
+    }
+    return;
+  }
+  drag.moved = true;
+  const display = screen.getDisplayNearestPoint(cursor);
+  const area = display.workArea;
+  const right = area.x + area.width;
+  const next = { x: drag.origin.x + dx, y: drag.origin.y + dy };
+  const edge = retracted
+    ? nearbyEdge(cursor.x - area.x, right - cursor.x) || anchor.edge
+    : action === 'end' && nearbyEdge(next.x - area.x, right - next.x - Math.min(BAR_WIDTH, area.width));
+  anchor = edge ? { ...next, edge, displayId: display.id } : next;
+  if (action === 'move') {
+    positionWindow(display);
+    return;
+  }
+
+  drag = null;
+  if (retracted || !edge) {
+    positionWindow(display);
+    if (retracted && window.isFocused()) window.blur();
+  } else {
+    retractToEdge();
+  }
+  try { settings.saveAnchor(anchor); } catch { emit('window:notice', '未能保存悬浮条位置。'); }
 }
 
 function registerIpc() {
@@ -186,35 +288,23 @@ function registerIpc() {
     if (!isTrusted(event.senderFrame) || !value) return;
     const panel = typeof value.panel === 'string' && Object.hasOwn(PANEL_HEIGHTS, value.panel) ? value.panel : '';
     const attachment = value.attachment === true;
+    const screenshotMenu = value.screenshotMenu === true;
     const settingsHeight = panel === 'settings'
       ? (Number.isFinite(value.settingsHeight)
         ? Math.min(MAX_SETTINGS_HEIGHT, Math.max(180, Math.ceil(value.settingsHeight)))
         : PANEL_HEIGHTS.settings)
       : 0;
-    if (layout.panel === panel && layout.attachment === attachment && layout.settingsHeight === settingsHeight) return;
-    layout = { panel, attachment, settingsHeight };
+    if (layout.panel === panel && layout.attachment === attachment &&
+        layout.screenshotMenu === screenshotMenu && layout.settingsHeight === settingsHeight) return;
+    layout = { panel, attachment, screenshotMenu, settingsHeight };
     positionWindow();
   });
 
   ipcMain.on('window:drag', (event, action) => {
-    if (!isTrusted(event.senderFrame)) return;
-    if (action === 'start') drag = { cursor: screen.getCursorScreenPoint(), origin: { ...anchor }, moved: false };
-    if (!drag) return;
-    if (action === 'move') {
-      const cursor = screen.getCursorScreenPoint();
-      const dx = cursor.x - drag.cursor.x;
-      const dy = cursor.y - drag.cursor.y;
-      if (!drag.moved && Math.hypot(dx, dy) < 5) return;
-      drag.moved = true;
-      anchor = { x: drag.origin.x + dx, y: drag.origin.y + dy };
-      positionWindow();
-    }
-    if (action === 'end') {
-      if (drag.moved) {
-        try { settings.saveAnchor(anchor); } catch { emit('window:notice', '未能保存悬浮条位置。'); }
-      }
-      drag = null;
-    }
+    if (isTrusted(event.senderFrame)) moveDrag(action);
+  });
+  ipcMain.on('window:toggle-question', event => {
+    if (isTrusted(event.senderFrame)) toggleQuestion();
   });
 }
 
@@ -235,6 +325,7 @@ async function start() {
   startup = createStartup();
   try { startup.migrate(); } catch { /* An unavailable startup setting must not prevent opening Feiyu. */ }
   anchor = settings.anchor();
+  retracted = !!anchor?.edge;
 
   protocol.handle('feiyu', request => {
     const url = new URL(request.url);
@@ -259,13 +350,14 @@ async function start() {
   createTray();
   positionWindow();
 
-  screen.on('display-added', positionWindow);
-  screen.on('display-removed', positionWindow);
-  screen.on('display-metrics-changed', positionWindow);
+  screen.on('display-added', () => positionWindow());
+  screen.on('display-removed', () => positionWindow());
+  screen.on('display-metrics-changed', () => positionWindow());
+  window.webContents.on('did-finish-load', () => positionWindow());
   window.once('ready-to-show', () => {
     window.showInactive();
     keepAbove(true);
-    if (!globalShortcut.register('Alt+Q', focusQuestion)) emit('window:notice', 'Alt+Q 已被占用，仍可点击输入条提问。');
+    if (!globalShortcut.register('Alt+Q', toggleQuestion)) emit('window:notice', 'Alt+Q 已被占用，仍可点击输入条或屏幕边缘唤起。');
   });
   await window.loadURL(APP_URL);
 }
