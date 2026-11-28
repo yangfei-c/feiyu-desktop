@@ -28,6 +28,8 @@ const pages = new Map([
   ['/', path.join(ui, 'index.html')],
   ['/styles.css', path.join(ui, 'styles.css')],
   ['/renderer.js', path.join(ui, 'renderer.js')],
+  ['/settings-view.js', path.join(ui, 'settings-view.js')],
+  ['/capture-view.js', path.join(ui, 'capture-view.js')],
   ['/markdown-view.js', path.join(ui, 'markdown-view.js')],
   ['/markdown-it.js', require.resolve('markdown-it/browser')]
 ]);
@@ -240,7 +242,7 @@ function registerIpc() {
   handle('capture:snipaste', async () => {
     suppressRaiseUntil = Date.now() + 1800;
     clearTimeout(raiseTimer);
-    await openSnipaste();
+    return openSnipaste();
   });
   handle('chat:reset', () => {
     controller?.abort();

@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="/styles.css">
   <script src="/markdown-it.js" defer></script>
   <script src="/markdown-view.js" defer></script>
+  <script src="/settings-view.js" defer></script>
+  <script src="/capture-view.js" defer></script>
   <script src="/renderer.js" defer></script>
 </head>
 <body>
@@ -117,7 +119,7 @@
 
     <div id="screenshot-menu" hidden>
       <div class="screenshot-options" role="group" aria-label="截图方式">
-        <button type="button" id="snipaste" class="quiet" title="用 Snipaste 框选，复制后粘贴">框选区域<span class="shortcut-label">F1</span></button>
+        <button type="button" id="snipaste" class="quiet" title="框选屏幕区域（优先 Snipaste，未安装时自动调用系统截图）">框选区域<span class="shortcut-label">F1</span></button>
         <button type="button" id="capture" class="quiet" title="截取刚才使用的整个窗口，作为图片附件">截取当前窗口</button>
       </div>
     </div>

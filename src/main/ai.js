@@ -24,7 +24,7 @@ async function ask(config, messages, signal, onDelta) {
   const content = messages.at(-1)?.content;
   const hasImage = Array.isArray(content) && content.some(part => part.type === 'image_url');
   const model = officialDeepSeek && config.model === 'deepseek-v4-pro' && hasImage ? 'deepseek-flash' : config.model;
-  const body = { model, stream: true, max_tokens: 768, messages };
+  const body = { model, stream: true, max_tokens: 2048, messages };
   if (officialDeepSeek && (model === 'deepseek-flash' || model === 'deepseek-v4-pro')) {
     body.thinking = { type: 'disabled' };
   }
