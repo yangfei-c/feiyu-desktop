@@ -195,7 +195,10 @@ button:disabled { cursor: default; opacity: .5; }
 .key-clear { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 11px; margin-top: 4px; }
 .key-clear input { margin: 0; accent-color: var(--blue); }
 #preferences :is(input[type="password"], input[type="text"], select), #capture-picker select { width: 100%; min-width: 0; height: 29px; border: 1px solid var(--line); border-radius: 6px; padding: 3px 7px; background: #fff; font-size: 12px; }
-#preferences select#model { width: auto; min-width: 132px; }
+#preferences select#model, #preferences select#hotkey { width: auto; min-width: 132px; }
+.preset-bar { display: flex; flex-wrap: nowrap; gap: 4px; padding: 5px 9px; border-bottom: 1px solid #edf0f6; background: #f8fafd; overflow-x: auto; }
+.preset-chip { flex: none; padding: 2px 7px; border: 1px solid #d7e1ef; border-radius: 999px; background: #fff; color: #3d5170; font-size: 11px; line-height: 1.5; }
+.preset-chip:hover { border-color: var(--blue); color: var(--blue); background: #eff4ff; }
 .setting-description { display: grid; gap: 1px; }
 .setting-detail { color: var(--muted); font-size: 11px; }
 .theme-palette { min-width: 0; border: 0; margin: 0; padding: 0; display: flex; gap: 3px; }

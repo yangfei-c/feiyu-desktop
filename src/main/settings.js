@@ -8,6 +8,7 @@ const { app, safeStorage } = require('electron');
 const BAR_THEMES = new Set(['white', 'blue', 'mint', 'lavender', 'charcoal']);
 const DEEPSEEK_URL = 'https://api.deepseek.com';
 const PRESETS = new Set(['deepseek-flash', 'deepseek-v4-pro']);
+const HOTKEYS = new Set(['Alt+Q', 'Alt+Space', 'CommandOrControl+Shift+Q']);
 
 function normalizeBaseUrl(raw) {
   let url;
@@ -22,16 +23,21 @@ function normalizeBaseUrl(raw) {
 function createSettings() {
   const directory = app.getPath('userData');
   const filename = path.join(directory, 'config.json');
+  const historyFile = path.join(directory, 'history.json');
   let data = {
     modelChoice: 'deepseek-flash',
     deepSeekEncryptedKey: '',
     custom: { baseUrl: '', model: '', encryptedKey: '' },
     theme: 'white',
+    hotkey: 'Alt+Q',
+    saveHistory: false,
     anchor: null
   };
   try {
     const stored = JSON.parse(fs.readFileSync(filename, 'utf8'));
     if (BAR_THEMES.has(stored.theme)) data.theme = stored.theme;
+    if (HOTKEYS.has(stored.hotkey)) data.hotkey = stored.hotkey;
+    if (typeof stored.saveHistory === 'boolean') data.saveHistory = stored.saveHistory;
     if (Number.isFinite(stored.anchor?.x) && Number.isFinite(stored.anchor?.y)) {
       const { x, y, edge, displayId } = stored.anchor;
       data.anchor = { x: Math.round(x), y: Math.round(y) };
@@ -76,18 +82,44 @@ function createSettings() {
       modelChoice: data.modelChoice,
       hasDeepSeekKey: !!data.deepSeekEncryptedKey,
       custom: { baseUrl, model, hasKey: !!encryptedKey },
-      theme: data.theme
+      theme: data.theme,
+      hotkey: data.hotkey,
+      saveHistory: data.saveHistory
     };
+  }
+
+  function readHistory() {
+    if (!data.saveHistory) return [];
+    try {
+      const parsed = JSON.parse(fs.readFileSync(historyFile, 'utf8'));
+      return Array.isArray(parsed) ? parsed.slice(-20) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function writeHistory(list) {
+    if (!data.saveHistory || !Array.isArray(list) || !list.length) {
+      try { fs.unlinkSync(historyFile); } catch {}
+      return;
+    }
+    fs.mkdirSync(directory, { recursive: true });
+    const temp = historyFile + '.tmp';
+    fs.writeFileSync(temp, JSON.stringify(list.slice(-20), null, 2) + '\n', 'utf8');
+    fs.renameSync(temp, historyFile);
   }
 
   return {
     publicSettings,
+    readHistory,
+    writeHistory,
     anchor: () => data.anchor,
     saveAnchor(anchor) { write({ ...data, anchor }); },
-    async save({ modelChoice, custom, theme, apiKey, clearKey }) {
+    async save({ modelChoice, custom, theme, hotkey, saveHistory, apiKey, clearKey }) {
       const customSelected = modelChoice === 'custom';
       if (!customSelected && !PRESETS.has(modelChoice)) throw new Error('请选择支持的模型。');
       if (theme !== undefined && !BAR_THEMES.has(theme)) throw new Error('请选择支持的悬浮条颜色。');
+      if (hotkey !== undefined && !HOTKEYS.has(hotkey)) throw new Error('请选择支持的唤醒快捷键。');
       apiKey = String(apiKey ?? '').trim();
       if (apiKey.length > 4096 || /[\r\n]/.test(apiKey)) throw new Error('API Key 格式不正确。');
 
@@ -108,10 +140,20 @@ function createSettings() {
         if (!(await safeStorage.isAsyncEncryptionAvailable())) throw new Error('Windows 密钥加密暂不可用。');
         encryptedKey = (await safeStorage.encryptStringAsync(apiKey)).toString('base64');
       }
-      const next = { ...data, modelChoice, theme: theme ?? data.theme };
+      const nextSaveHistory = typeof saveHistory === 'boolean' ? saveHistory : data.saveHistory;
+      const next = {
+        ...data,
+        modelChoice,
+        theme: theme ?? data.theme,
+        hotkey: hotkey ?? data.hotkey,
+        saveHistory: nextSaveHistory
+      };
       if (customSelected) next.custom = { ...connection, encryptedKey };
       else next.deepSeekEncryptedKey = encryptedKey;
       write(next);
+      if (!nextSaveHistory) {
+        try { fs.unlinkSync(historyFile); } catch {}
+      }
       return publicSettings();
     },
     async requestSettings() {

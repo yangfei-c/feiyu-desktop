@@ -19,10 +19,18 @@
       <header class="panel-head">
         <h1 id="panel-title">回答</h1>
         <div class="panel-actions">
+          <button type="button" id="toggle-wide" class="quiet" title="切换宽屏 / 紧凑模式" hidden>⤢</button>
           <button type="button" id="collapse" class="quiet">收起</button>
         </div>
       </header>
 
+      <div id="preset-bar" class="preset-bar" hidden>
+        <button type="button" class="preset-chip" data-preset="translate">中英互译</button>
+        <button type="button" class="preset-chip" data-preset="latex">公式 LaTeX</button>
+        <button type="button" class="preset-chip" data-preset="code">代码纠错</button>
+        <button type="button" class="preset-chip" data-preset="polish">学术润色</button>
+        <button type="button" class="preset-chip" data-preset="summary">提炼要点</button>
+      </div>
       <div id="thread" role="log" aria-label="对话"></div>
       <p id="notice" class="notice" role="status" hidden></p>
 
@@ -86,6 +94,21 @@
                   </fieldset>
                 </div>
                 <label class="settings-row">
+                  <span>唤醒快捷键</span>
+                  <select id="hotkey">
+                    <option value="Alt+Q">Alt + Q</option>
+                    <option value="Alt+Space">Alt + Space</option>
+                    <option value="CommandOrControl+Shift+Q">Ctrl + Shift + Q</option>
+                  </select>
+                </label>
+                <label class="settings-row">
+                  <span class="setting-description">
+                    <span>保留本地对话历史</span>
+                    <span class="setting-detail">最多 20 条，可随时清空</span>
+                  </span>
+                  <span class="setting-switch"><input id="save-history" type="checkbox" role="switch"><span></span></span>
+                </label>
+                <label class="settings-row">
                   <span class="setting-description">
                     <span>登录 Windows 后自动启动</span>
                     <span id="startup-hint" class="setting-detail" hidden>仅便携版可用</span>
@@ -114,6 +137,8 @@
     <div id="attachment" hidden>
       <img id="thumb" alt="待发送的图片预览">
       <span id="attachment-name"></span>
+      <button type="button" id="img-ocr" class="quiet" title="提取图片中的文字与表格">提文字</button>
+      <button type="button" id="img-latex" class="quiet" title="将图中公式转为 LaTeX 代码">转 LaTeX</button>
       <button type="button" id="remove-image" class="quiet">移除</button>
     </div>
 

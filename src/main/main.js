@@ -13,6 +13,7 @@ const { APP_ID, createStartup } = require('./startup');
 
 const APP_URL = 'feiyu://app/';
 const BAR_WIDTH = 390;
+const WIDE_WIDTH = 600;
 const BAR_HEIGHT = 46;
 const EDGE_SNAP_DISTANCE = 16;
 const EDGE_WIDTH = 12;
@@ -20,8 +21,9 @@ const EDGE_HEIGHT = 64;
 const EDGE_WINDOW_WIDTH = 64;
 const ATTACHMENT_HEIGHT = 48;
 const SCREENSHOT_MENU_HEIGHT = 86;
-const PANEL_HEIGHTS = { chat: 196, capture: 154, settings: 300 };
-const MAX_SETTINGS_HEIGHT = 430;
+const PANEL_HEIGHTS = { chat: 224, capture: 154, settings: 300 };
+const WIDE_CHAT_HEIGHT = 400;
+const MAX_SETTINGS_HEIGHT = 490;
 const ICON = path.join(__dirname, '../assets/icon.png');
 const ui = path.resolve(__dirname, '../ui');
 const pages = new Map([
@@ -50,9 +52,10 @@ let anchor;
 let drag;
 let retracted = false;
 let edgeShaped = false;
-let layout = { panel: '', attachment: false, screenshotMenu: false, settingsHeight: 0 };
+let layout = { panel: '', attachment: false, screenshotMenu: false, settingsHeight: 0, wide: false };
 let history = [];
 let historyEndpoint = '';
+let activeHotkey = '';
 let raiseTimer;
 let suppressRaiseUntil = 0;
 
@@ -96,14 +99,17 @@ function activeDisplay() {
 function positionWindow(display = activeDisplay()) {
   if (!window || window.isDestroyed()) return;
   const area = display.workArea;
-  const width = Math.min(BAR_WIDTH, area.width);
+  const targetWidth = layout.wide && layout.panel === 'chat' ? WIDE_WIDTH : BAR_WIDTH;
+  const width = Math.min(targetWidth, area.width);
   const right = area.x + area.width;
   const edge = anchor?.edge;
   const x = edge === 'left' ? area.x : edge === 'right' ? right - width
     : Math.max(area.x, Math.min(right - width, anchor?.x ?? (right - width - 22)));
   const y = Math.max(area.y, Math.min(area.y + area.height - BAR_HEIGHT, anchor?.y ?? (area.y + area.height - BAR_HEIGHT - 22)));
   anchor = { x, y, ...(edge ? { edge, displayId: display.id } : {}) };
-  const panelHeight = layout.panel === 'settings' ? layout.settingsHeight : (PANEL_HEIGHTS[layout.panel] || 0);
+  const panelHeight = layout.panel === 'settings'
+    ? layout.settingsHeight
+    : (layout.panel === 'chat' && layout.wide ? WIDE_CHAT_HEIGHT : (PANEL_HEIGHTS[layout.panel] || 0));
   const desired = panelHeight + (layout.attachment ? ATTACHMENT_HEIGHT : 0) +
     (layout.screenshotMenu ? SCREENSHOT_MENU_HEIGHT : 0);
   const above = y - area.y;
@@ -208,11 +214,25 @@ function moveDrag(action) {
   try { settings.saveAnchor(anchor); } catch { emit('window:notice', '未能保存悬浮条位置。'); }
 }
 
+function registerHotkey(accelerator) {
+  if (activeHotkey) {
+    globalShortcut.unregister(activeHotkey);
+    activeHotkey = '';
+  }
+  const target = accelerator || 'Alt+Q';
+  if (globalShortcut.register(target, toggleQuestion)) {
+    activeHotkey = target;
+    return { ok: true, hotkey: target };
+  }
+  return { ok: false, error: `${target.replace('CommandOrControl', 'Ctrl')} 已被其他软件占用，仍可点击输入条或屏幕边缘唤起。` };
+}
+
 function registerIpc() {
   handle('settings:read', () => ({ ...settings.publicSettings(), ...startup.status() }));
   handle('settings:save', async value => {
     const saved = await settings.save(value);
     let startupError;
+    let hotkeyError;
     try {
       const state = startup.status();
       if (state.startupAvailable && typeof value.openAtLogin === 'boolean' && value.openAtLogin !== state.openAtLogin) {
@@ -221,7 +241,11 @@ function registerIpc() {
     } catch (error) {
       startupError = error.message;
     }
-    return { ...saved, ...startup.status(), startupError };
+    if (saved.hotkey && saved.hotkey !== activeHotkey) {
+      const reg = registerHotkey(saved.hotkey);
+      if (!reg.ok) hotkeyError = reg.error;
+    }
+    return { ...saved, ...startup.status(), startupError, hotkeyError };
   });
   handle('clipboard:copy', text => {
     if (typeof text !== 'string' || text.length > 40000) throw new Error('复制内容无效。');
@@ -244,10 +268,12 @@ function registerIpc() {
     clearTimeout(raiseTimer);
     return openSnipaste();
   });
+  handle('chat:history', () => history);
   handle('chat:reset', () => {
     controller?.abort();
     history = [];
     historyEndpoint = '';
+    settings.writeHistory([]);
   });
   handle('chat:stop', () => controller?.abort());
   handle('chat:send', async ({ text, image }) => {
@@ -278,8 +304,9 @@ function registerIpc() {
         ...historyForEndpoint,
         { role: 'user', content: typeof content === 'string' ? content : content[0].text },
         { role: 'assistant', content: result.slice(0, 12000) }
-      ].slice(-12);
+      ].slice(-20);
       historyEndpoint = config.baseUrl;
+      settings.writeHistory(history);
       return { text: result };
     } finally {
       controller = null;
@@ -291,14 +318,16 @@ function registerIpc() {
     const panel = typeof value.panel === 'string' && Object.hasOwn(PANEL_HEIGHTS, value.panel) ? value.panel : '';
     const attachment = value.attachment === true;
     const screenshotMenu = value.screenshotMenu === true;
+    const wide = value.wide === true;
     const settingsHeight = panel === 'settings'
       ? (Number.isFinite(value.settingsHeight)
         ? Math.min(MAX_SETTINGS_HEIGHT, Math.max(180, Math.ceil(value.settingsHeight)))
         : PANEL_HEIGHTS.settings)
       : 0;
     if (layout.panel === panel && layout.attachment === attachment &&
-        layout.screenshotMenu === screenshotMenu && layout.settingsHeight === settingsHeight) return;
-    layout = { panel, attachment, screenshotMenu, settingsHeight };
+        layout.screenshotMenu === screenshotMenu && layout.settingsHeight === settingsHeight &&
+        layout.wide === wide) return;
+    layout = { panel, attachment, screenshotMenu, settingsHeight, wide };
     positionWindow();
   });
 
@@ -328,6 +357,7 @@ async function start() {
   try { startup.migrate(); } catch { /* An unavailable startup setting must not prevent opening Feiyu. */ }
   anchor = settings.anchor();
   retracted = !!anchor?.edge;
+  history = settings.readHistory();
 
   protocol.handle('feiyu', request => {
     const url = new URL(request.url);
@@ -359,7 +389,8 @@ async function start() {
   window.once('ready-to-show', () => {
     window.showInactive();
     keepAbove(true);
-    if (!globalShortcut.register('Alt+Q', toggleQuestion)) emit('window:notice', 'Alt+Q 已被占用，仍可点击输入条或屏幕边缘唤起。');
+    const reg = registerHotkey(settings.publicSettings().hotkey);
+    if (!reg.ok) emit('window:notice', reg.error);
   });
   await window.loadURL(APP_URL);
 }

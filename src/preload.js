@@ -35,6 +35,7 @@ contextBridge.exposeInMainWorld('feiyu', {
     clear: () => invoke('capture:clear')
   },
   chat: {
+    history: () => invoke('chat:history'),
     send: message => invoke('chat:send', message),
     stop: () => invoke('chat:stop'),
     reset: () => invoke('chat:reset'),

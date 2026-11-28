@@ -8,6 +8,8 @@ window.FeiyuSettingsView = function createSettingsView(ctx) {
   const themePalette = byId('theme-palette');
   const preferencesContent = byId('preferences-content');
   const openAtLogin = byId('open-at-login');
+  const hotkeySelect = byId('hotkey');
+  const saveHistorySwitch = byId('save-history');
 
   function updateStartup(values) {
     openAtLogin.checked = values.openAtLogin;
@@ -55,6 +57,8 @@ window.FeiyuSettingsView = function createSettingsView(ctx) {
       model.value = values.modelChoice;
       byId('base-url').value = values.custom.baseUrl;
       customModel.value = values.custom.model;
+      hotkeySelect.value = values.hotkey || 'Alt+Q';
+      saveHistorySwitch.checked = Boolean(values.saveHistory);
       setState({ savedTheme: values.theme, notice: '', screenshotMenuOpen: false, mode: 'settings' });
       previewTheme(values.theme);
       updateStartup(values);
@@ -95,6 +99,8 @@ window.FeiyuSettingsView = function createSettingsView(ctx) {
         modelChoice: model.value,
         custom: isCustom ? { baseUrl: byId('base-url').value, model: customModel.value } : undefined,
         theme: preferences.elements.namedItem('bar-theme').value,
+        hotkey: hotkeySelect.value,
+        saveHistory: saveHistorySwitch.checked,
         openAtLogin: openAtLogin.checked,
         apiKey: byId(profile + '-key').value,
         clearKey: byId(profile + '-clear-key').checked
@@ -103,7 +109,8 @@ window.FeiyuSettingsView = function createSettingsView(ctx) {
       updateKeyField('deepseek', saved.hasDeepSeekKey);
       updateKeyField('custom', saved.custom.hasKey);
       updateStartup(saved);
-      if (saved.startupError) showNotice('其他更改已保存。' + saved.startupError);
+      const warnings = [saved.startupError, saved.hotkeyError].filter(Boolean).join(' ');
+      if (warnings) showNotice('其他更改已保存。' + warnings);
       else back();
     } catch (error) {
       showNotice(error.message);
