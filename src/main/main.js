@@ -1,12 +1,15 @@
 'use strict';
 
 const path = require('node:path');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
 const { pathToFileURL } = require('node:url');
 const {
   app, BrowserWindow, Menu, Tray, clipboard, globalShortcut, ipcMain, nativeImage, net, protocol, screen, shell
 } = require('electron');
 const { createSettings } = require('./settings');
-const { createCapture } = require('./capture');
+const { createCapture, helperPath } = require('./capture');
+const execFileAsync = promisify(execFile);
 const { ask, userContent } = require('./ai');
 const { openSnipaste } = require('./snipaste');
 const { APP_ID, createStartup } = require('./startup');
@@ -214,6 +217,56 @@ function moveDrag(action) {
   try { settings.saveAnchor(anchor); } catch { emit('window:notice', '未能保存悬浮条位置。'); }
 }
 
+let selectionBusy = false;
+
+async function grabGlobalSelection() {
+  if (selectionBusy || !window || window.isDestroyed()) return;
+  selectionBusy = true;
+  const prevFormats = clipboard.availableFormats();
+  const hasFileDrop = prevFormats.some(f => /file|uri-list|hdrop/i.test(f));
+  const hadImage = prevFormats.some(f => f.startsWith('image/'));
+  const prevImage = hadImage ? clipboard.readImage() : null;
+  const prevText = clipboard.readText();
+  const prevHtml = clipboard.readHTML();
+  const prevRtf = clipboard.readRTF();
+
+  if (hasFileDrop) {
+    focusQuestion();
+    emit('window:notice', '剪贴板当前为文件，已跳过自动划词以免覆盖文件剪贴板。');
+    selectionBusy = false;
+    return;
+  }
+
+  let copiedNew = false;
+  try {
+    await execFileAsync(helperPath(), ['--copy-selection'], { windowsHide: true, timeout: 1500 });
+    copiedNew = true;
+    const captured = clipboard.readText().trim();
+    focusQuestion();
+    if (captured) {
+      emit('window:selection', { text: captured.slice(0, 6000) });
+    } else {
+      emit('window:notice', '未检测到选中文本，请先划选文字再按 Alt+D。');
+    }
+  } catch (err) {
+    focusQuestion();
+    if (err && (err.code === 3 || err.code === 4)) {
+      emit('window:notice', '未检测到选中文本，请先划选文字再按 Alt+D。');
+    } else {
+      emit('window:notice', '读取划词内容失败，请手动复制粘贴。');
+    }
+  } finally {
+    if (copiedNew) {
+      try {
+        if (hadImage && prevImage && !prevImage.isEmpty()) clipboard.writeImage(prevImage);
+        else if (prevHtml || prevRtf) clipboard.write({ text: prevText, html: prevHtml || undefined, rtf: prevRtf || undefined });
+        else clipboard.writeText(prevText);
+      } catch {}
+    }
+    selectionBusy = false;
+  }
+}
+
 function registerHotkey(accelerator) {
   if (activeHotkey) {
     globalShortcut.unregister(activeHotkey);
@@ -391,6 +444,7 @@ async function start() {
     keepAbove(true);
     const reg = registerHotkey(settings.publicSettings().hotkey);
     if (!reg.ok) emit('window:notice', reg.error);
+    globalShortcut.register('Alt+D', grabGlobalSelection);
   });
   await window.loadURL(APP_URL);
 }

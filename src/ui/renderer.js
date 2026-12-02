@@ -324,6 +324,18 @@ api.window.onPlacement(({ placement, edge, retracted }) => {
   if (reopening) syncWindowLayout();
 });
 api.window.onFocus(() => { captureView.setScreenshotMenu(false); question.focus(); });
+api.window.onSelection(({ text }) => {
+  if (!text) return;
+  captureView.setScreenshotMenu(false);
+  const normalized = text.replace(/\r?\n+/g, ' ').trim();
+  const draft = question.value.trim();
+  question.value = draft ? `${draft} ${normalized}` : normalized;
+  state.mode = 'chat';
+  state.notice = '已捕获划词内容（Alt+D）：按 Enter 直接提问，或点上方快捷指令';
+  render();
+  question.focus();
+  question.setSelectionRange(question.value.length, question.value.length);
+});
 api.window.onSettings(settingsView.openSettings);
 api.window.onNotice(message => showNotice(message, true));
 api.settings.read().then(values => {

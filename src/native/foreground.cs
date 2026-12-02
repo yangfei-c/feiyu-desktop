@@ -88,6 +88,41 @@ internal static class Foreground
         }
     }
 
+    [DllImport("user32.dll")]
+    private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetClipboardSequenceNumber();
+
+    private static int CopySelection()
+    {
+        const uint KeyUp = 0x0002;
+        const byte VkShift = 0x10, VkControl = 0x11, VkMenu = 0x12, VkC = 0x43;
+        IntPtr target = GetForegroundWindow();
+        if (target == IntPtr.Zero) return 3;
+        uint beforeSeq = GetClipboardSequenceNumber();
+
+        // 先释放可能按住的修饰键（例如触发全局快捷键时的 Alt / Shift）
+        keybd_event(VkMenu, 0, KeyUp, UIntPtr.Zero);
+        keybd_event(VkShift, 0, KeyUp, UIntPtr.Zero);
+        Thread.Sleep(25);
+        // 注入前复核前台窗口未切换，避免把 Ctrl+C 发错窗口
+        if (GetForegroundWindow() != target) return 4;
+
+        keybd_event(VkControl, 0, 0, UIntPtr.Zero);
+        keybd_event(VkC, 0, 0, UIntPtr.Zero);
+        Thread.Sleep(20);
+        keybd_event(VkC, 0, KeyUp, UIntPtr.Zero);
+        keybd_event(VkControl, 0, KeyUp, UIntPtr.Zero);
+
+        for (int i = 0; i < 10; i++)
+        {
+            if (GetClipboardSequenceNumber() != beforeSeq) return 0;
+            Thread.Sleep(25);
+        }
+        return 3;
+    }
+
     [DllImport("kernel32.dll")]
     private static extern IntPtr OpenProcess(uint access, bool inherit, int process);
 
@@ -200,6 +235,7 @@ internal static class Foreground
     private static int Main(string[] args)
     {
         if (args.Length == 1 && args[0] == "--find-snipaste") return FindSnipaste();
+        if (args.Length == 1 && args[0] == "--copy-selection") return CopySelection();
         long handle;
         uint captureProcess;
         if (args.Length == 3 && args[0] == "--capture" && Int64.TryParse(args[1], out handle) && UInt32.TryParse(args[2], out captureProcess))

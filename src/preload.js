@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('feiyu', {
     toggle: () => ipcRenderer.send('window:toggle-question'),
     onPlacement: callback => listen('window:placement', callback),
     onFocus: callback => listen('window:focus-question', callback),
+    onSelection: callback => listen('window:selection', callback),
     onSettings: callback => listen('window:settings', callback),
     onNotice: callback => listen('window:notice', callback)
   },
